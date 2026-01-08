@@ -420,9 +420,9 @@ class MarkdownToPPTX:
                 p.font.color.rgb = text_color
             
             elif item_type == 'table':
-                # Parse and add table as formatted text with visual separation
+                # Add table as actual PowerPoint table
                 table_lines = item[1]
-                self._add_table_as_text(table_lines, text_frame, i == 0)
+                self._add_table_to_slide(slide, table_lines, text_frame, i == 0)
             
             elif item_type == 'codeblock':
                 # Add fenced code block with Cascadia Mono formatting
@@ -586,8 +586,9 @@ class MarkdownToPPTX:
         # Parse table rows
         rows = []
         for line in table_lines:
-            # Skip separator lines (e.g., |---|---|)
-            if re.match(r'^\|[\s\-:]+\|$', line):
+            # Skip separator lines (e.g., |---|---|---| or |---------|--------------|-------|)
+            # Match lines containing only pipes, dashes, spaces, and colons
+            if re.match(r'^[\|\s\-:]+$', line):
                 continue
             # Split by pipe and clean up
             cells = [cell.strip() for cell in line.split('|')]
@@ -642,8 +643,9 @@ class MarkdownToPPTX:
         # Parse table rows
         rows = []
         for line in table_lines:
-            # Skip separator lines (e.g., |---|---|)
-            if re.match(r'^\|[\s\-:]+\|$', line):
+            # Skip separator lines (e.g., |---|---|---| or |---------|--------------|-------|)
+            # Match lines containing only pipes, dashes, spaces, and colons
+            if re.match(r'^[\|\s\-:]+$', line):
                 continue
             # Split by pipe and clean up
             cells = [cell.strip() for cell in line.split('|')]
@@ -676,17 +678,28 @@ class MarkdownToPPTX:
         for row_idx, row_data in enumerate(rows):
             for col_idx, cell_text in enumerate(row_data):
                 cell = table.cell(row_idx, col_idx)
-                cell.text = cell_text
-                
+
+                # Clear existing text and add formatted text
+                text_frame = cell.text_frame
+                text_frame.clear()
+                p = text_frame.paragraphs[0]
+
+                # Apply inline formatting (bold, italic, etc.)
+                self._add_formatted_text(p, cell_text)
+
                 # Format header row
                 if row_idx == 0:
-                    cell.text_frame.paragraphs[0].font.bold = True
-                    cell.text_frame.paragraphs[0].font.size = Pt(18)
+                    # Apply to all runs in the paragraph
+                    for run in p.runs:
+                        run.font.bold = True
+                        run.font.size = Pt(18)
+                        run.font.color.rgb = RGBColor(255, 255, 255)  # White text
                     cell.fill.solid()
                     cell.fill.fore_color.rgb = RGBColor(68, 114, 196)  # Blue header
-                    cell.text_frame.paragraphs[0].font.color.rgb = RGBColor(255, 255, 255)  # White text
                 else:
-                    cell.text_frame.paragraphs[0].font.size = Pt(16)
+                    # Apply to all runs in the paragraph
+                    for run in p.runs:
+                        run.font.size = Pt(16)
                 
                 # Center align text
                 cell.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
