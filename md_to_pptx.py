@@ -320,33 +320,62 @@ class MarkdownToPPTX:
                 self._add_title_slide(slide_data)
             else:
                 self._add_content_slide(slide_data)
-    
+
+    def _find_body_placeholder(self, slide):
+        """Find the first BODY placeholder in a slide."""
+        # Try to find a BODY placeholder (type 2)
+        for shape in slide.placeholders:
+            try:
+                if shape.placeholder_format.type == 2:  # BODY type
+                    return shape
+            except:
+                continue
+
+        # Fallback: return any placeholder that's not TITLE
+        for shape in slide.placeholders:
+            try:
+                if shape.placeholder_format.type != 1:  # Not TITLE
+                    return shape
+            except:
+                continue
+
+        return None
+
     def _add_title_slide(self, slide_data):
         """Add a title slide."""
         slide_layout = self.prs.slide_layouts[0]  # Title slide layout
         slide = self.prs.slides.add_slide(slide_layout)
-        
+
         title = slide.shapes.title
-        subtitle = slide.placeholders[1]
-        
         title.text = slide_data['title']
-        
-        # Add subtitle if there's content
+
+        # Add subtitle if there's content - find BODY placeholder dynamically
         if slide_data['content']:
-            subtitle_text = '\n'.join([item[1] for item in slide_data['content'] if item[0] == 'text'])
-            if subtitle_text:
-                subtitle.text = subtitle_text
-    
+            subtitle = self._find_body_placeholder(slide)
+            if subtitle:
+                subtitle_text = '\n'.join([item[1] for item in slide_data['content'] if item[0] == 'text'])
+                if subtitle_text:
+                    subtitle.text = subtitle_text
+
     def _add_content_slide(self, slide_data):
         """Add a content slide with title and body."""
         slide_layout = self.prs.slide_layouts[1]  # Title and content layout
         slide = self.prs.slides.add_slide(slide_layout)
-        
+
         title = slide.shapes.title
         title.text = slide_data['title'] if slide_data['title'] else 'Slide'
-        
-        # Add content to body
-        body_shape = slide.placeholders[1]
+
+        # Add content to body - find BODY placeholder dynamically
+        body_shape = self._find_body_placeholder(slide)
+        if not body_shape:
+            # Fallback: create a text box if no placeholder found
+            from pptx.util import Inches
+            left = Inches(0.5)
+            top = Inches(1.5)
+            width = Inches(9)
+            height = Inches(5)
+            body_shape = slide.shapes.add_textbox(left, top, width, height)
+
         text_frame = body_shape.text_frame
         text_frame.clear()
         text_frame.word_wrap = True
