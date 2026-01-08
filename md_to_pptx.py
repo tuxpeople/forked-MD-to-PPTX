@@ -175,7 +175,8 @@ class MarkdownToPPTX:
         slide_data = {
             'title': '',
             'content': [],
-            'type': 'content'
+            'type': 'content',
+            'notes': ''  # Speaker notes from HTML comments
         }
         
         i = 0
@@ -298,12 +299,31 @@ class MarkdownToPPTX:
                     text = re.sub(r'^\d+\. ', '', line)
                     slide_data['content'].append(('numbered', text, 1))
             
+            # HTML comments (speaker notes)
+            elif line.strip().startswith('<!--'):
+                comment_lines = []
+                # Collect all lines until closing -->
+                while i < len(lines):
+                    comment_lines.append(lines[i])
+                    if '-->' in lines[i]:
+                        break
+                    i += 1
+
+                # Parse speaker notes
+                comment_text = '\n'.join(comment_lines)
+                if 'SPEAKER NOTES:' in comment_text.upper():
+                    # Extract notes (remove <!-- --> and "SPEAKER NOTES:")
+                    notes = re.sub(r'<!--\s*', '', comment_text, flags=re.IGNORECASE)
+                    notes = re.sub(r'-->', '', notes)
+                    notes = re.sub(r'SPEAKER NOTES:\s*', '', notes, flags=re.IGNORECASE)
+                    slide_data['notes'] = notes.strip()
+
             # Regular text
             elif line and not line.startswith('#'):
                 slide_data['content'].append(('text', line))
-            
+
             i += 1
-        
+
         return slide_data
     
     def create_presentation(self, slides_data):
@@ -336,7 +356,13 @@ class MarkdownToPPTX:
             subtitle_text = '\n'.join([item[1] for item in slide_data['content'] if item[0] == 'text'])
             if subtitle_text:
                 subtitle.text = subtitle_text
-    
+
+        # Add speaker notes if present
+        if slide_data.get('notes'):
+            notes_slide = slide.notes_slide
+            text_frame = notes_slide.notes_text_frame
+            text_frame.text = slide_data['notes']
+
     def _add_content_slide(self, slide_data):
         """Add a content slide with title and body."""
         slide_layout = self.prs.slide_layouts[1]  # Title and content layout
@@ -563,7 +589,13 @@ class MarkdownToPPTX:
                     p = text_frame.paragraphs[0] if i == 0 else text_frame.add_paragraph()
                     p.text = f"[Image: {item[2] if len(item) > 2 else 'Image'}]"
                     p.font.italic = True
-    
+
+        # Add speaker notes if present
+        if slide_data.get('notes'):
+            notes_slide = slide.notes_slide
+            text_frame = notes_slide.notes_text_frame
+            text_frame.text = slide_data['notes']
+
     def _add_formatted_text(self, paragraph, text):
         """Add text with inline formatting to a paragraph."""
         formatted_parts = self._parse_inline_formatting(text)
